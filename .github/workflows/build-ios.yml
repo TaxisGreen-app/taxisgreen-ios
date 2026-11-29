@@ -43,30 +43,27 @@ jobs:
           npx cap init "TaxisGreen" "com.taxisgreen.app" --web-dir "www"
           npx cap add ios
 
-      - name: Configuration de l'icône et des autorisations iOS
+      - name: Configuration de l'icône officielle et des autorisations iOS
         run: |
-          curl -s -L -o app-icon.png https://app.taxisgreen.com/favicon-512.png
-          python3 -c "
-          import os, urllib.request
-          from PIL import Image
-          try:
-              im = Image.open('app-icon.png').convert('RGBA')
-              sizes = [20, 29, 40, 58, 60, 76, 80, 87, 120, 152, 167, 180, 1024]
-              icon_dir = 'ios/App/App/Assets.xcassets/AppIcon.appiconset'
-              os.makedirs(icon_dir, exist_ok=True)
-              for s in sizes:
-                  resized = im.resize((s, s), Image.Resampling.LANCZOS)
-                  resized.save(f'{icon_dir}/icon_{s}.png')
-          except Exception as e:
-              print('Icon resize note:', e)
-          " || true
+          # 1. Télécharger l'icône officielle TaxisGreen
+          curl -f -s -L --retry 3 "https://app.taxisgreen.com/icon-512.png" -o app-icon.png
 
+          # 2. Remplacer l'icône Capacitor par le vrai logo TaxisGreen (1024x1024)
+          TARGET_ICON="ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"
+          sips -s format png -z 1024 1024 app-icon.png --out "$TARGET_ICON"
+
+          # 3. Autorisations iOS et sécurité
           PLIST="ios/App/App/Info.plist"
           /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'TaxisGreen utilise votre géolocalisation pour proposer des courses et faciliter la prise en charge.'" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :NSLocationAlwaysAndWhenInUseUsageDescription string 'TaxisGreen utilise votre géolocalisation en arrière-plan pour le suivi des courses.'" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'TaxisGreen nécessite l accès à l appareil photo pour photographier les documents professionnels.'" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'TaxisGreen nécessite l accès à la galerie pour importer vos documents professionnels.'" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PLIST" || true
+
+          # 4. Passage en version 1.0.1 et Build 2
+          PBXPROJ="ios/App/App.xcodeproj/project.pbxproj"
+          sed -i '' 's/CURRENT_PROJECT_VERSION = 1;/CURRENT_PROJECT_VERSION = 2;/g' "$PBXPROJ" || sed -i 's/CURRENT_PROJECT_VERSION = 1;/CURRENT_PROJECT_VERSION = 2;/g' "$PBXPROJ"
+          sed -i '' 's/MARKETING_VERSION = 1.0;/MARKETING_VERSION = 1.0.1;/g' "$PBXPROJ" || sed -i 's/MARKETING_VERSION = 1.0;/MARKETING_VERSION = 1.0.1;/g' "$PBXPROJ"
 
       - name: Synchronisation Capacitor
         run: npx cap sync ios
@@ -90,7 +87,6 @@ jobs:
                 in_house: false
               )
 
-              # Nettoyage automatique des anciens certificats de distribution si nécessaire
               begin
                 Spaceship::ConnectAPI::Certificate.all(filter: { certificateType: "DISTRIBUTION" }).each do |c|
                   UI.message("Nettoyage du certificat: #{c.id}")
